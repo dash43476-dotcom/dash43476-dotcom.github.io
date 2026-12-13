@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Combat Online · Unity P2P</title>
+<link rel="icon" href="data:,">
+<style>
+    body {
+        margin: 0;
+        background: #090a0d;
+        color: #ddd;
+        font: 14px Arial;
+        display: grid;
+        place-content: center;
+        min-height: 100vh
+    }
+
+    #gameContainer {
+        width: min(100vw, calc((100dvh - 54px)*1.71833), 1031px);
+        aspect-ratio: 1031/600
+    }
+
+    #status {
+        position: absolute;
+        inset: 50% 0 auto;
+        text-align: center;
+        pointer-events: none
+    }
+
+    footer {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+        padding: 8px 10px;
+        background: #15191f;
+        color: #bfc3ca;
+        border-top: 1px solid #373c45;
+        font-size: 13px
+    }
+
+    footer span {
+        margin-right: auto
+    }
+
+    footer a,
+    footer button {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        border: 0;
+        padding: 0;
+        background: transparent;
+        color: #e3e7ed;
+        cursor: pointer;
+        border-radius: 4px
+    }
+
+    footer a:hover {
+        background: #5865f2;
+        color: white
+    }
+
+    footer button:hover {
+        background: #a4420b;
+        color: white
+    }
+
+    button:disabled {
+        opacity: .55;
+        cursor: wait
+    }
+
+    button:focus-visible,
+    a:focus-visible {
+        outline: 2px solid white;
+        outline-offset: 3px
+    }
+
+    @media(max-width:400px) {
+        footer {
+            gap: 8px;
+            font-size: 12px
+        }
+    }
+
+    @media(orientation:landscape) and (max-height:500px) {
+        footer {
+            justify-content: center
+        }
+        footer span {
+            margin-right: 0
+        }
+    }
+</style>
+<main>
+    <div id="gameContainer"></div><span id="status" role="status"></span>
+    <footer>
+        <span>revived by deaddev</span>
+        <a href="https://discord.gg/4dBwAYFmQ" target="_blank" rel="noopener noreferrer" aria-label="Discord">
+    <svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M20.32 4.37A19.8 19.8 0 0 0 15.44 2.85l-.61 1.24a18.4 18.4 0 0 0-5.66 0l-.61-1.24a19.8 19.8 0 0 0-4.88 1.52C.6 8.95-.23 13.42.19 17.83a19.9 19.9 0 0 0 5.99 3.03l1.22-1.99a13 13 0 0 1-1.89-.92l.46-.36a14 14 0 0 0 12.06 0l.46.36a13 13 0 0 1-1.89.92l1.22 1.99a19.9 19.9 0 0 0 5.99-3.03c.42-4.41-.41-8.88-3.49-13.46ZM8.1 15.15c-1.18 0-2.14-1.1-2.14-2.46s.96-2.46 2.14-2.46 2.14 1.1 2.14 2.46-.96 2.46-2.14 2.46Zm7.8 0c-1.18 0-2.14-1.1-2.14-2.46s.96-2.46 2.14-2.46 2.14 1.1 2.14 2.46-.96 2.46-2.14 2.46Z" fill-rule="evenodd"/>
+    </svg>
+  </a>
+        <button type="button" id="fullscreen" aria-label="Pantalla completa" disabled>
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+      <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
+    </svg>
+  </button>
+    </footer>
+</main>
+<script src="nostr.js"></script>
+<script src="directory.js"></script>
+<script src="sfs.js"></script>
+<script src="arena.js"></script>
+<script>
+    // Keep the verified UnityFS bundle available to Unity's XMLHttpRequest loader.
+    let bundleUrl
+    const nativeOpen = XMLHttpRequest.prototype.open
+    XMLHttpRequest.prototype.open = function(method, url, ...args) {
+        if (url === '/assets' && bundleUrl) url = bundleUrl
+        return nativeOpen.call(this, method, url, ...args)
+    }
+</script>
+<script src="bridge.js"></script>
+<script src="UnityLoader.js"></script>
+<script>
+    UnityLoader.SystemInfo.gpu ||= 'WebGL'
+    const fullscreenButton = document.getElementById('fullscreen')
+    let gameInstance
+    async function startUnity() {
+        const message = document.getElementById('status')
+        message.textContent = 'Cargando recursos de los mapas…'
+        try {
+            const response = await fetch('/assets?v=14-824c33f0', {
+                cache: 'no-cache'
+            })
+            if (!response.ok) throw Error('HTTP ' + response.status)
+            const bundle = await response.blob()
+            if (bundle.size !== 26961140 || await bundle.slice(0, 7).text() !== 'UnityFS') {
+                throw Error('Paquete UnityFS incorrecto (' + bundle.size + ' bytes)')
+            }
+            bundleUrl = URL.createObjectURL(bundle)
+        } catch (error) {
+            console.error('Error al cargar /assets', error)
+            message.textContent = 'No se pudo cargar /assets. ' + error.message
+            return
+        }
+        gameInstance = UnityLoader.instantiate('gameContainer', 'v14.json', {
+            onProgress(_, p) {
+                if (p < 1) message.textContent = 'Unity ' + Math.round(p * 100) + '%'
+                else {
+                    showStatus();
+                    fullscreenButton.disabled = false
+                }
+            }
+        })
+    }
+    startUnity()
+    fullscreenButton.onclick = () => gameInstance.SetFullscreen(1)
+</script>
+
+</html>
